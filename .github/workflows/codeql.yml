@@ -31,13 +31,13 @@ jobs:
       - uses: actions/checkout@v4
 
       # init:下載 CodeQL CLI、選定要分析的語言、建立資料庫
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           # JS 與 TS 共用同一個 analyzer
           languages: javascript-typescript
 
       # analyze:跑查詢、輸出告警
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
         with:
           # category 讓多個分析任務的結果不互相覆蓋(若未來加 python / go 等)
           category: "/language:javascript-typescript"
