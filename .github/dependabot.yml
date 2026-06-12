@@ -1,14 +1,23 @@
+# Dependabot:GitHub 內建的自動依賴更新機制。
+# 它會定期檢查依賴版本,有更新就自動開 PR(走完整 CI 流程,你看綠就可以合)。
+# 同時也會在發現 security advisory 時加急開 PR。
 version: 2
+
 updates:
+  # ── npm 套件 ───────────────────────────────────────────────
   - package-ecosystem: npm
-    directory: /
+    directory: /                   # package.json 的所在目錄(repo root)
     schedule:
-      interval: weekly
-      day: monday
+      interval: weekly             # 每週檢查一次(其他選項:daily / monthly)
+      day: monday                  # 週一檢查;讓 PR 集中在週初處理
+    # 同時間最多開 10 個 PR,避免依賴爆炸時被洗版
     open-pull-requests-limit: 10
+
+    # groups:把多個套件的更新合併成一個 PR,降低 review 成本
     groups:
       production:
         dependency-type: production
+        # 只合併 minor + patch;major 維持獨立 PR(讓人工 review 破壞性變更)
         update-types:
           - minor
           - patch
@@ -18,8 +27,10 @@ updates:
           - minor
           - patch
 
+  # ── GitHub Actions 自身的版本更新 ──────────────────────────
+  # 例如 actions/checkout@v4 → @v5 出時自動開 PR
   - package-ecosystem: github-actions
-    directory: /
+    directory: /                   # workflow 檔本身,但 dependabot 約定就是 root
     schedule:
       interval: weekly
       day: monday

@@ -1,26 +1,43 @@
+# CodeQL workflow:GitHub 內建的靜態分析,掃描 JavaScript / TypeScript 程式碼。
+# 抓常見漏洞:XSS、SQL injection、不安全的 API 使用、prototype pollution 等。
+# 結果出現在 GitHub repo → Security → Code scanning alerts。
 name: CodeQL
 
+# ─────────────────────────────────────────────────────────────
+# 觸發條件:push、PR,加上每週一例行掃一次
+# ─────────────────────────────────────────────────────────────
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   schedule:
+    # cron 5 欄位:分 時 日 月 週(UTC 時區)。
+    # "0 9 * * 1" = 每週一 09:00 UTC(台灣時間 17:00)
+    # 為什麼要排程跑:CodeQL 規則庫會更新,即使程式碼沒變也可能新增告警。
     - cron: "0 9 * * 1"
 
 jobs:
   analyze:
     name: Analyze JS/TS
     runs-on: ubuntu-latest
+    # CodeQL 需要寫入 security-events 才能把告警送到 Security 分頁。
+    # 預設 GITHUB_TOKEN 沒有這權限,必須在這顯式開。
     permissions:
-      actions: read
-      contents: read
-      security-events: write
+      actions: read           # 讀 workflow metadata
+      contents: read          # 讀 source code
+      security-events: write  # 寫 code scanning alerts
     steps:
       - uses: actions/checkout@v4
+
+      # init:下載 CodeQL CLI、選定要分析的語言、建立資料庫
       - uses: github/codeql-action/init@v3
         with:
+          # JS 與 TS 共用同一個 analyzer
           languages: javascript-typescript
+
+      # analyze:跑查詢、輸出告警
       - uses: github/codeql-action/analyze@v3
         with:
+          # category 讓多個分析任務的結果不互相覆蓋(若未來加 python / go 等)
           category: "/language:javascript-typescript"

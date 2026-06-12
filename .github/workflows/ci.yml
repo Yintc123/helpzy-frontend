@@ -1,31 +1,52 @@
+# CI workflow:每次 push 或 PR 對 main 分支時跑 lint / typecheck / test / build / audit。
+# 任一 job 紅燈會在 PR 上顯示失敗;搭配 branch protection 即可擋住合併。
 name: CI
 
+# ─────────────────────────────────────────────────────────────
+# 觸發條件(on):決定這份 workflow 什麼時候會跑
+# ─────────────────────────────────────────────────────────────
 on:
   push:
-    branches: [main]
+    branches: [main]      # 直接 push 到 main 時跑(通常是合 PR 後)
   pull_request:
-    branches: [main]
+    branches: [main]      # 對 main 開的 PR,每次 push 都會重跑
 
+# ─────────────────────────────────────────────────────────────
+# 並行控制:同一 PR 連續 push 時,自動取消還沒跑完的舊一輪
+# ─────────────────────────────────────────────────────────────
 concurrency:
+  # group 是「同 group 內的 run 互相排擠」的識別碼:
+  #   PR 事件 → 用 PR 編號(同 PR 多次 push 共用 group)
+  #   push 事件 → 用 ref(例如 refs/heads/main)
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # 只在 PR 事件取消舊 run;main 的 push 跑完才結束(避免砍掉正規 build 留下不確定狀態)
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# ─────────────────────────────────────────────────────────────
+# 整個 workflow 共用的環境變數
+# ─────────────────────────────────────────────────────────────
 env:
-  NEXT_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"   # 關掉 Next.js 匿名遙測,讓 CI log 乾淨
 
+# ─────────────────────────────────────────────────────────────
+# Jobs:預設彼此並行(沒寫 `needs:` 表示無依賴)
+# ─────────────────────────────────────────────────────────────
 jobs:
+
+  # ── Lint:ESLint(透過 next lint)──────────────────────────
   lint:
-    name: Lint
-    runs-on: ubuntu-latest
+    name: Lint                     # 顯示在 GitHub UI 的 job 名
+    runs-on: ubuntu-latest         # 跑在 GitHub 託管的 Ubuntu runner
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4  # 拉本次 commit 的程式碼到 runner
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
+          node-version-file: .nvmrc  # 從 .nvmrc 讀 Node 版本(目前 = 20)
+          cache: npm                 # 自動快取 ~/.npm,加速 npm ci
+      - run: npm ci                # 嚴格按 lock 安裝(比 npm install 快且可重現)
+      - run: npm run lint          # 跑 package.json 裡的 lint script
 
+  # ── Typecheck:tsc --noEmit ───────────────────────────────
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
@@ -36,8 +57,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
+      - run: npm run typecheck     # tsc --noEmit:只檢查型別,不產 .js
 
+  # ── Test:Vitest + coverage,上傳到 Codecov ───────────────
   test:
     name: Test + Coverage
     runs-on: ubuntu-latest
@@ -48,21 +70,23 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:coverage
+      - run: npm run test:coverage # 跑 vitest run --coverage,輸出 coverage/lcov.info
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage/lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}  # 私有 repo 必填;公開 repo 可省
+          files: ./coverage/lcov.info          # 指定要上傳的 coverage 報告
+          # 上傳失敗不擋 CI:Codecov 服務偶爾抖,不該牽動主流程
           fail_ci_if_error: false
 
+  # ── Build:next build → next start → curl 驗 security headers ──
   build:
     name: Build + Security Headers
     runs-on: ubuntu-latest
     env:
-      # Placeholder envs to satisfy zod validation at module load once
-      # foundation/02-config lands. Real values come from the deployment
-      # platform; CI just needs shape-valid stubs.
+      # 「形狀合法」的假 env,讓 lib/env.server 的 zod 驗證能在 build 期通過。
+      # 真實值由部署平台(Vercel / Docker)注入;CI 只要 build 不炸即可。
+      # foundation/02-config 實作落地後這份 stub 必須持續維護。
       NEXT_PUBLIC_API_URL: /api
       NEXT_PUBLIC_WS_URL: ws://localhost:8080
       BACKEND_URL: http://backend.invalid
@@ -76,31 +100,43 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+
+      # 額外快取 Next.js 自身的 build cache(.next/cache),省 30~60% build 時間
       - name: Cache Next.js build
         uses: actions/cache@v4
         with:
           path: .next/cache
+          # key 用「lock + 原始碼」組成:
+          #   lock 沒變、code 變了 → 透過 restore-keys 拿到同 lock 的舊 cache
+          #   lock 變了 → 視為全新環境,重新 build
           key: ${{ runner.os }}-next-${{ hashFiles('package-lock.json') }}-${{ hashFiles('**/*.ts', '**/*.tsx') }}
           restore-keys: |
             ${{ runner.os }}-next-${{ hashFiles('package-lock.json') }}-
+
       - run: npm ci
-      - run: npm run build
+      - run: npm run build           # next build:抓 build 期才會炸的問題(RSC 邊界、CSP nonce 等)
+
+      # 把 app 跑起來,curl 確認真的有回 200,當作 smoke test
       - name: Start app
         run: |
-          npm run start &
+          npm run start &            # 背景跑 next start
+          # 最多等 30 秒;任何一次 curl 成功就視為啟動完成
           for i in $(seq 1 30); do
             curl -sf http://localhost:3000/ >/dev/null && exit 0
             sleep 1
           done
           echo "app failed to start within 30s"
           exit 1
+
+      # 驗證 BFF response 帶齊所有 security headers(CSP / X-Frame / COOP 等)
       - name: Check security headers
-        # Becomes required once foundation/13-security-headers.md
-        # (middleware.ts + next.config.ts headers()) ships. Flip
-        # continue-on-error to false then.
+        # foundation/13-security-headers.md 的 middleware.ts + next.config.ts headers()
+        # 還沒實作,所以這步現在會紅。continue-on-error: true 讓整個 build job 不被擋。
+        # 等實作落地後改 false(或刪掉這行),變成強制閘門。
         continue-on-error: true
         run: bash scripts/check-headers.sh
 
+  # ── Audit:擋下 high 以上嚴重度的 CVE ──────────────────────
   audit:
     name: npm audit
     runs-on: ubuntu-latest
@@ -111,4 +147,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # 只擋 high+ 嚴重度;moderate 多半是 transitive 雜訊(例如 next 內部的 postcss),
+      # 不阻塞主流程,等上游 npm publish 修補即可。
       - run: npm audit --audit-level=high

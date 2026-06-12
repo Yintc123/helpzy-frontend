@@ -1,3 +1,6 @@
+# Gitleaks workflow:掃 commit 內是否被誤推入 secrets(API key、token、.env、私鑰...)。
+# 比 CodeQL 更專注,純粹做 regex / entropy 匹配,執行很快。
+# 發現問題會直接讓 job 紅燈,擋下 PR。
 name: Gitleaks
 
 on:
@@ -13,10 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # 預設 checkout 只拉「最新一個 commit」(shallow);Gitleaks 必須能看到完整歷史,
+          # 才能掃出舊 commit 內也被誤推進去的 secret(刪了也還在歷史裡)。
           fetch-depth: 0
+
       - uses: gitleaks/gitleaks-action@v2
         env:
+          # 預設的 GITHUB_TOKEN,讓 action 能把結果寫回 PR(註解 / 報告)
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # GITLEAKS_LICENSE only needed for GitHub Organization accounts.
-          # Personal repos run without it.
+          # GITLEAKS_LICENSE 只在 GitHub Organization 帳號才需要(收費);
+          # 個人帳號的 public/private repo 都免費,留註解備忘。
           # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
