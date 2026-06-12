@@ -103,7 +103,7 @@ jobs:
 
       # 額外快取 Next.js 自身的 build cache(.next/cache),省 30~60% build 時間
       - name: Cache Next.js build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: .next/cache
           # key 用「lock + 原始碼」組成:
