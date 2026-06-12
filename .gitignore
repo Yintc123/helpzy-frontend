@@ -5,6 +5,10 @@ node_modules/
 .next/
 out/
 
+# Test / build artifacts
+coverage/
+*.tsbuildinfo
+
 # Env files
 .env
 .env.local

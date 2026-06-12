@@ -8,6 +8,18 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     globals: true,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "lcov", "json"],
+      exclude: [
+        "**/node_modules/**",
+        "**/*.test.*",
+        "**/__tests__/**",
+        "**/*.config.*",
+        "**/types.ts",
+        ".next/**",
+      ],
+    },
   },
   resolve: {
     alias: {
