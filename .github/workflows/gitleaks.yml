@@ -20,7 +20,7 @@ jobs:
           # 才能掃出舊 commit 內也被誤推進去的 secret(刪了也還在歷史裡)。
           fetch-depth: 0
 
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           # 預設的 GITHUB_TOKEN,讓 action 能把結果寫回 PR(註解 / 報告)
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
