@@ -72,7 +72,7 @@ jobs:
       - run: npm ci
       - run: npm run test:coverage # 跑 vitest run --coverage,輸出 coverage/lcov.info
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}  # 私有 repo 必填;公開 repo 可省
           files: ./coverage/lcov.info          # 指定要上傳的 coverage 報告
