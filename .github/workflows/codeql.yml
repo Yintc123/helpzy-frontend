@@ -28,7 +28,7 @@ jobs:
       contents: read          # 讀 source code
       security-events: write  # 寫 code scanning alerts
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       # init:下載 CodeQL CLI、選定要分析的語言、建立資料庫
       - uses: github/codeql-action/init@v3

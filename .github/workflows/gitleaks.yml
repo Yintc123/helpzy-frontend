@@ -14,7 +14,7 @@ jobs:
     name: Scan for secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           # 預設 checkout 只拉「最新一個 commit」(shallow);Gitleaks 必須能看到完整歷史,
           # 才能掃出舊 commit 內也被誤推進去的 secret(刪了也還在歷史裡)。
